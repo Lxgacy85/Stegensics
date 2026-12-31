@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Environment and secrets
+.env
+*.pem
+
+# Test and tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Runtime data (uploaded files, SQLite database, artifacts)
+data/
+
+# ML model weights and datasets
+ml/models/**/*.pt
+ml/models/**/*.pth
+ml/datasets/cache/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Tooling
+.freebuff/
