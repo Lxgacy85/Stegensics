@@ -3,8 +3,9 @@
 Stegensics is a digital forensics assistant for files found in Capture The Flag (CTF) challenges.
 It identifies what a file really is, extracts forensic evidence, and later will guide the investigation.
 
-> Current status: **Milestone 1** — backend foundation and the File Identification Engine (basic).
-> Frontend, the AI/ML models, the investigation agent and the LLM layer are planned for later milestones.
+> Current status: **Milestone 2 (Phase 2)** — backend foundation, File Identification Engine (basic),
+> investigation orchestrator, history, recommendations and basic flag detection.
+> Frontend, the AI/ML models, the full agent loop and the LLM layer are planned for later milestones.
 
 ## What works now
 
@@ -19,6 +20,10 @@ It identifies what a file really is, extracts forensic evidence, and later will 
 - Findings with severity and confidence.
 - Structured JSON response.
 - SQLite storage of files, investigations, analysis steps and findings.
+- Investigation orchestrator: runs analysis modules as separate steps and keeps a module failure isolated.
+- Basic flag detection for common CTF flag prefixes (ASCII and UTF-16LE).
+- Recommendations for the next investigation steps.
+- Investigation history per file and stored report snapshots.
 - Unit and API tests.
 
 ## Project layout
@@ -31,8 +36,10 @@ backend/
     api/routes_files.py      REST endpoints
     core/                    Shared schemas and errors
     storage/                 SQLite models, database, repository
-    services/                Upload and investigation orchestration
+    services/                Upload handling, history and report snapshots
+    orchestration/           Investigation orchestrator and recommendation builder
     analyzers/identification/  Module A: magic, hashing, entropy, strings, signatures, metadata
+    analyzers/flags/         Module G (basic): flag detection by known prefixes
   tests/                     Pytest unit and API tests
   pyproject.toml
   .env.example
@@ -71,6 +78,8 @@ pytest backend/tests
 | GET | `/health` | Service status |
 | POST | `/api/v1/files` | Upload a file and get the synchronous analysis JSON (201) |
 | GET | `/api/v1/files/{file_id}` | Get the stored file record and the latest analysis |
+| GET | `/api/v1/files/{file_id}/investigations` | List the investigation history of a file, newest first |
+| GET | `/api/v1/investigations/{investigation_id}` | Get one stored investigation snapshot by id |
 
 Example upload:
 
@@ -94,6 +103,7 @@ Settings use the prefix `STEGENSICS_` and are read from the environment or from 
 | `STEGENSICS_ENTROPY_BLOCK_SIZE` | `4096` | Block size for the entropy profile |
 | `STEGENSICS_HIGH_ENTROPY_THRESHOLD` | `7.5` | Entropy value that counts as high |
 | `STEGENSICS_MAX_EMBEDDED_HITS` | `32` | Maximum embedded signature hits reported |
+| `STEGENSICS_MAX_FLAG_MATCHES` | `64` | Maximum flag candidates reported by the basic flag scan |
 
 ## Safety rules
 
@@ -102,10 +112,14 @@ Settings use the prefix `STEGENSICS_` and are read from the environment or from 
 - The original filename is sanitized and never used as a path.
 - Logs do not contain file contents.
 
-## Limitations (Milestone 1)
+## Limitations (Phase 2)
 
 - Signature scanning uses a built-in table of common signatures. Unknown formats are reported as "Unknown binary".
 - Appended-data detection covers PNG, JPEG, GIF, ZIP, RIFF (WAV/WEBP/AVI) and BMP only.
 - Plain text detection is a simple UTF-8 printable-character check.
 - No external tools (Binwalk, ExifTool, 7-Zip) are required in this milestone.
-- Image, audio, archive, encoding, ML and flag analysis are not implemented yet.
+- Flag detection uses a fixed list of known CTF flag prefixes. It is a basic scan, not decoding.
+  Encoded, split or unusual flag formats are not found yet.
+- Recommendations are rule-based. They do not run the suggested modules yet.
+- Image, audio, archive, encoding, deep ML modules and the LLM layer are not implemented yet.
+- Investigation snapshots from Milestone 1 are still readable, but they have no flags or recommendations.

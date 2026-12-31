@@ -136,10 +136,75 @@ class InvestigationInfo(BaseModel):
     duration_ms: int | None = None
 
 
+class FlagMatch(BaseModel):
+    value: str
+    prefix: str
+    source: Literal["ascii", "utf-16le"]
+    offset: int
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class FlagReport(BaseModel):
+    matches: list[FlagMatch] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    prefixes_checked: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class Recommendation(BaseModel):
+    id: str
+    title: str
+    reason: str
+    priority: Literal["high", "medium", "low"]
+    suggested_module: str
+
+
+class StepInfo(BaseModel):
+    id: str
+    analyzer: str
+    status: str
+    skip_reason: str | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
+    duration_ms: int | None = None
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+class InvestigationReport(BaseModel):
+    """Snapshot stored for one investigation."""
+
+    analysis: IdentificationReport
+    flags: FlagReport
+    recommendations: list[Recommendation] = Field(default_factory=list)
+
+
 class AnalysisResponse(BaseModel):
     file: FileInfo
     investigation: InvestigationInfo
     analysis: IdentificationReport
+    flags: FlagReport = Field(default_factory=FlagReport)
+    recommendations: list[Recommendation] = Field(default_factory=list)
+    steps: list[StepInfo] = Field(default_factory=list)
+
+
+class InvestigationHistoryItem(BaseModel):
+    id: str
+    status: str
+    analyzer: str
+    pipeline_version: str
+    created_at: datetime
+    completed_at: datetime | None = None
+    duration_ms: int | None = None
+    findings_count: int = 0
+    flag_count: int = 0
+    recommendation_count: int = 0
+
+
+class InvestigationHistoryResponse(BaseModel):
+    file_id: str
+    investigations: list[InvestigationHistoryItem] = Field(default_factory=list)
 
 
 class HealthResponse(BaseModel):

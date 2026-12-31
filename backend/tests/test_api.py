@@ -43,7 +43,7 @@ def test_upload_png_returns_structured_analysis(client: TestClient, settings) ->
 
     investigation = body["investigation"]
     assert investigation["status"] == "completed"
-    assert investigation["analyzer"] == "identification"
+    assert investigation["analyzer"] == "orchestrator"
     assert investigation["pipeline_version"] == settings.pipeline_version
     assert investigation["duration_ms"] is not None and investigation["duration_ms"] >= 0
 
@@ -60,11 +60,15 @@ def test_upload_saves_database_records(client: TestClient) -> None:
     with client.app.state.db.session() as session:
         assert session.query(FileRecord).count() == 1
         assert session.query(Investigation).count() == 1
-        assert session.query(AnalysisStep).count() == 1
-        assert session.query(FindingRecord).count() == len(body["analysis"]["findings"])
+        assert session.query(AnalysisStep).count() == 2
+        expected_findings = len(body["analysis"]["findings"]) + len(body["flags"]["findings"])
+        assert session.query(FindingRecord).count() == expected_findings
         investigation = session.get(Investigation, body["investigation"]["id"])
         assert investigation is not None
         assert investigation.result_json is not None
+        assert "analysis" in investigation.result_json
+        assert "flags" in investigation.result_json
+        assert "recommendations" in investigation.result_json
 
 
 def test_extension_mismatch_is_reported(client: TestClient) -> None:

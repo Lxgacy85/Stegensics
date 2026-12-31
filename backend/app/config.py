@@ -22,8 +22,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Stegensics"
-    app_version: str = "0.1.0"
-    pipeline_version: str = "0.1.0"
+    app_version: str = "0.2.0"
+    pipeline_version: str = "0.2.0"
 
     data_dir: Path = PROJECT_ROOT / "data"
     max_upload_bytes: int = 50 * 1024 * 1024
@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     high_entropy_threshold: float = 7.5
 
     max_embedded_hits: int = 32
+    max_flag_matches: int = 64
 
     @property
     def resolved_data_dir(self) -> Path:

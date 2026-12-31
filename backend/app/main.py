@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.api.routes_files import router as files_router
+from app.api.routes_investigations import router as investigations_router
 from app.config import Settings, get_settings
 from app.core.errors import StegensicsError
 from app.core.schemas import HealthResponse
@@ -42,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(files_router, prefix="/api/v1")
+    app.include_router(investigations_router, prefix="/api/v1")
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
