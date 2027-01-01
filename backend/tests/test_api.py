@@ -3,7 +3,7 @@ import hashlib
 from fastapi.testclient import TestClient
 
 from app.storage.models import AnalysisStep, FileRecord, FindingRecord, Investigation
-from tests.helpers import make_png, make_zip, upload
+from tests.helpers import make_png, make_stego_png, make_zip, upload
 
 
 def test_health(client: TestClient) -> None:
@@ -60,14 +60,19 @@ def test_upload_saves_database_records(client: TestClient) -> None:
     with client.app.state.db.session() as session:
         assert session.query(FileRecord).count() == 1
         assert session.query(Investigation).count() == 1
-        assert session.query(AnalysisStep).count() == 2
-        expected_findings = len(body["analysis"]["findings"]) + len(body["flags"]["findings"])
+        assert session.query(AnalysisStep).count() == 3
+        expected_findings = (
+            len(body["analysis"]["findings"])
+            + len(body["flags"]["findings"])
+            + len(body["image"]["findings"])
+        )
         assert session.query(FindingRecord).count() == expected_findings
         investigation = session.get(Investigation, body["investigation"]["id"])
         assert investigation is not None
         assert investigation.result_json is not None
         assert "analysis" in investigation.result_json
         assert "flags" in investigation.result_json
+        assert "image" in investigation.result_json
         assert "recommendations" in investigation.result_json
 
 
@@ -175,6 +180,59 @@ def test_same_bytes_are_stored_once_and_create_new_investigation(client: TestCli
     with client.app.state.db.session() as session:
         assert session.query(FileRecord).count() == 1
         assert session.query(Investigation).count() == 2
+
+
+def test_upload_stego_png_returns_image_report(client: TestClient) -> None:
+    payload = b"\x89PNG\r\n\x1a\n" + b"flag{api_lsb}"
+    response = upload(client, "hidden.png", make_stego_png(payload))
+    assert response.status_code == 201
+    body = response.json()
+
+    image = body["image"]
+    assert image["image"]["format"] == "PNG"
+    assert image["image"]["width"] == 64
+    assert image["image"]["height"] == 64
+    assert image["lsb"]["suspicious"] is True
+    assert image["lsb"]["embedded_signatures"][0]["name"] == "PNG"
+    assert [c["value"] for c in image["lsb"]["flag_candidates"]] == ["flag{api_lsb}"]
+
+    steps = {step["analyzer"]: step for step in body["steps"]}
+    assert steps["image_analysis"]["status"] == "completed"
+    assert steps["image_analysis"]["metrics"]["flag_candidates"] == 1
+    assert steps["image_analysis"]["error"] is None
+
+    assert any(finding["analyzer"] == "image_analysis" for finding in image["findings"])
+    assert body["recommendations"][0]["suggested_module"] == "image_analysis"
+    assert body["recommendations"][0]["priority"] == "high"
+
+    with client.app.state.db.session() as session:
+        image_findings = [
+            record
+            for record in session.query(FindingRecord).all()
+            if record.analyzer == "image_analysis"
+        ]
+        assert len(image_findings) == len(image["findings"])
+        image_step = (
+            session.query(AnalysisStep)
+            .filter(AnalysisStep.analyzer == "image_analysis")
+            .one()
+        )
+        assert all(record.step_id == image_step.id for record in image_findings)
+
+    stored = client.get(f"/api/v1/investigations/{body['investigation']['id']}")
+    assert stored.status_code == 200
+    assert stored.json()["image"] == image
+
+
+def test_text_upload_skips_image_module(client: TestClient) -> None:
+    response = upload(client, "notes.txt", b"just some notes here\n")
+    assert response.status_code == 201
+    body = response.json()
+
+    assert body["image"] is None
+    image_step = next(step for step in body["steps"] if step["analyzer"] == "image_analysis")
+    assert image_step["status"] == "skipped"
+    assert image_step["skip_reason"] is not None
 
 
 def test_missing_file_field_is_rejected(client: TestClient) -> None:

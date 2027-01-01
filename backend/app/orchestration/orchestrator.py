@@ -12,12 +12,15 @@ from app.analyzers.flags.pipeline import run_flags
 from app.analyzers.identification.hashing import compute_hashes
 from app.analyzers.identification.pipeline import ANALYZER_NAME as IDENTIFICATION_ANALYZER
 from app.analyzers.identification.pipeline import run_identification
+from app.analyzers.image.pipeline import ANALYZER_NAME as IMAGE_ANALYZER
+from app.analyzers.image.pipeline import run_image_analysis
 from app.config import Settings
 from app.core.schemas import (
     Finding,
     FlagReport,
     Hashes,
     IdentificationReport,
+    ImageReport,
     Recommendation,
 )
 from app.orchestration.recommendations import build_recommendations
@@ -46,6 +49,7 @@ class InvestigationOutcome:
     hashes: Hashes
     analysis: IdentificationReport
     flags: FlagReport
+    image: ImageReport | None
     recommendations: list[Recommendation]
     steps: list[StepResult]
     findings: list[Finding]
@@ -61,13 +65,14 @@ def _elapsed_ms(t0: float) -> int:
 
 def run_investigation(data: bytes, original_name: str, settings: Settings) -> InvestigationOutcome:
     """Run every analysis module on the bytes. This function is pure (no DB, no network)."""
+    # Hash the bytes once and pass the result to every module that needs it.
     hashes = compute_hashes(data)
     steps: list[StepResult] = []
 
     # Module A: identification. A failure here is fatal because the report needs it.
     started = _now()
     t0 = time.perf_counter()
-    identification = run_identification(data, original_name, settings)
+    identification = run_identification(data, original_name, settings, hashes=hashes)
     finished = _now()
     analysis = identification.report
     steps.append(
@@ -123,13 +128,75 @@ def run_investigation(data: bytes, original_name: str, settings: Settings) -> In
         )
     )
 
-    recommendations = build_recommendations(analysis, flags)
+    # Module D: image analysis. Run only for image files. A failure is isolated.
+    image: ImageReport | None = None
+    started = _now()
+    t0 = time.perf_counter()
+    if analysis.detected_type.category != "image":
+        finished = _now()
+        steps.append(
+            StepResult(
+                analyzer=IMAGE_ANALYZER,
+                status="skipped",
+                started_at=started,
+                finished_at=finished,
+                duration_ms=0,
+                skip_reason="The detected type is not an image.",
+            )
+        )
+    else:
+        try:
+            image = run_image_analysis(
+                data,
+                max_pixels=settings.max_image_pixels,
+                max_lsb_extract_bytes=settings.max_lsb_extract_bytes,
+            )
+            image_status = "completed"
+            image_error: str | None = None
+            image_warnings = list(image.warnings)
+            image_metrics: dict[str, Any] = {
+                "format": image.image.format,
+                "width": image.image.width,
+                "height": image.image.height,
+                "pixels_analyzed": image.lsb.pixels_analyzed if image.lsb else 0,
+                "lsb_suspicious": bool(image.lsb and image.lsb.suspicious),
+                "embedded_signatures": len(image.lsb.embedded_signatures) if image.lsb else 0,
+                "flag_candidates": len(image.lsb.flag_candidates) if image.lsb else 0,
+                "findings": len(image.findings),
+            }
+            image_findings = list(image.findings)
+        except Exception as exc:  # noqa: BLE001 - isolate module failure
+            image = None
+            image_status = "failed"
+            image_error = f"{type(exc).__name__}: {exc}"
+            image_warnings = ["Image analysis failed. Other results are still valid."]
+            image_metrics = {}
+            image_findings = []
+        finished = _now()
+        steps.append(
+            StepResult(
+                analyzer=IMAGE_ANALYZER,
+                status=image_status,
+                started_at=started,
+                finished_at=finished,
+                duration_ms=_elapsed_ms(t0),
+                findings=image_findings,
+                metrics=image_metrics,
+                warnings=image_warnings,
+                error=image_error,
+            )
+        )
+
+    recommendations = build_recommendations(analysis, flags, image)
     all_findings = list(analysis.findings) + list(flags.findings)
+    if image is not None:
+        all_findings.extend(image.findings)
 
     return InvestigationOutcome(
         hashes=hashes,
         analysis=analysis,
         flags=flags,
+        image=image,
         recommendations=recommendations,
         steps=steps,
         findings=all_findings,

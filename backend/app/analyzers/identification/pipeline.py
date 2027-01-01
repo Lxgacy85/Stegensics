@@ -134,9 +134,18 @@ def _build_findings(
     return findings
 
 
-def run_identification(data: bytes, original_name: str, settings: Settings) -> IdentificationOutcome:
-    """Run all Module A checks. This function is pure: it does not touch storage or the network."""
-    hashes = compute_hashes(data)
+def run_identification(
+    data: bytes,
+    original_name: str,
+    settings: Settings,
+    hashes: Hashes | None = None,
+) -> IdentificationOutcome:
+    """Run all Module A checks. This function is pure: it does not touch storage or the network.
+
+    Pass `hashes` when the caller already hashed the data, so the file is hashed once.
+    """
+    if hashes is None:
+        hashes = compute_hashes(data)
     detected = detect_type(data)
     metadata = build_metadata(original_name, data, detected)
     entropy = analyze_entropy(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from app.core.schemas import FlagReport, IdentificationReport, Recommendation
+from app.core.schemas import FlagReport, IdentificationReport, ImageReport, Recommendation
 
 IMAGE_TYPES = frozenset({"PNG", "BMP", "GIF", "TIFF", "WEBP", "PSD"})
 AUDIO_TYPES = frozenset({"WAVE", "MP3", "FLAC", "OGG"})
@@ -29,6 +29,7 @@ def _rec(
 def build_recommendations(
     identification: IdentificationReport,
     flags: FlagReport,
+    image: ImageReport | None = None,
 ) -> list[Recommendation]:
     """Build ordered recommendations. High priority items come first."""
     recs: list[Recommendation] = []
@@ -86,7 +87,35 @@ def build_recommendations(
             )
         )
 
-    if detected.name in IMAGE_TYPES:
+    if image is not None and image.lsb is not None:
+        lsb = image.lsb
+        if lsb.flag_candidates or lsb.embedded_signatures:
+            recs.append(
+                _rec(
+                    title="Review the payload found in the LSB bit stream",
+                    reason=(
+                        f"The LSB bit stream contains {len(lsb.flag_candidates)} flag "
+                        f"candidate(s) and {len(lsb.embedded_signatures)} file signature(s)."
+                    ),
+                    priority="high",
+                    suggested_module="image_analysis",
+                )
+            )
+        elif lsb.suspicious:
+            recs.append(
+                _rec(
+                    title="Check the image for LSB steganography",
+                    reason=(
+                        "The chi-square test shows equalised LSB byte pairs in at least one channel."
+                    ),
+                    priority="high",
+                    suggested_module="image_analysis",
+                )
+            )
+
+    if detected.name in IMAGE_TYPES and not (
+        image is not None and image.lsb is not None and image.lsb.suspicious
+    ):
         recs.append(
             _rec(
                 title="Check the image for steganography",

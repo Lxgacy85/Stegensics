@@ -3,8 +3,9 @@
 Stegensics is a digital forensics assistant for files found in Capture The Flag (CTF) challenges.
 It identifies what a file really is, extracts forensic evidence, and later will guide the investigation.
 
-> Current status: **Milestone 2 (Phase 2)** — backend foundation, File Identification Engine (basic),
-> investigation orchestrator, history, recommendations and basic flag detection.
+> Current status: **Phase 3 (in progress)** — backend foundation, File Identification Engine (basic),
+> investigation orchestrator, history, recommendations, basic flag detection and
+> Module D (image analysis).
 > Frontend, the AI/ML models, the full agent loop and the LLM layer are planned for later milestones.
 
 ## What works now
@@ -24,6 +25,10 @@ It identifies what a file really is, extracts forensic evidence, and later will 
 - Basic flag detection for common CTF flag prefixes (ASCII and UTF-16LE).
 - Recommendations for the next investigation steps.
 - Investigation history per file and stored report snapshots.
+- Module D (image analysis): image properties, PNG chunk map, PNG/other text metadata,
+  LSB chi-square steganography test, and sequential LSB bit-stream extraction with
+  signature and flag scanning. The module is skipped for non-image files and its
+  failures are isolated.
 - Unit and API tests.
 
 ## Project layout
@@ -40,6 +45,7 @@ backend/
     orchestration/           Investigation orchestrator and recommendation builder
     analyzers/identification/  Module A: magic, hashing, entropy, strings, signatures, metadata
     analyzers/flags/         Module G (basic): flag detection by known prefixes
+    analyzers/image/         Module D: image properties, PNG chunks, LSB steganography checks
   tests/                     Pytest unit and API tests
   pyproject.toml
   .env.example
@@ -104,6 +110,8 @@ Settings use the prefix `STEGENSICS_` and are read from the environment or from 
 | `STEGENSICS_HIGH_ENTROPY_THRESHOLD` | `7.5` | Entropy value that counts as high |
 | `STEGENSICS_MAX_EMBEDDED_HITS` | `32` | Maximum embedded signature hits reported |
 | `STEGENSICS_MAX_FLAG_MATCHES` | `64` | Maximum flag candidates reported by the basic flag scan |
+| `STEGENSICS_MAX_IMAGE_PIXELS` | `4000000` | Maximum image pixels used for LSB checks |
+| `STEGENSICS_MAX_LSB_EXTRACT_BYTES` | `65536` | Maximum bytes read from the LSB bit stream |
 
 ## Safety rules
 
@@ -112,7 +120,7 @@ Settings use the prefix `STEGENSICS_` and are read from the environment or from 
 - The original filename is sanitized and never used as a path.
 - Logs do not contain file contents.
 
-## Limitations (Phase 2)
+## Limitations (Phase 3)
 
 - Signature scanning uses a built-in table of common signatures. Unknown formats are reported as "Unknown binary".
 - Appended-data detection covers PNG, JPEG, GIF, ZIP, RIFF (WAV/WEBP/AVI) and BMP only.
@@ -121,5 +129,11 @@ Settings use the prefix `STEGENSICS_` and are read from the environment or from 
 - Flag detection uses a fixed list of known CTF flag prefixes. It is a basic scan, not decoding.
   Encoded, split or unusual flag formats are not found yet.
 - Recommendations are rule-based. They do not run the suggested modules yet.
-- Image, audio, archive, encoding, deep ML modules and the LLM layer are not implemented yet.
-- Investigation snapshots from Milestone 1 are still readable, but they have no flags or recommendations.
+- Image analysis (Module D) uses Pillow and NumPy. It analyses the first frame only.
+  LSB extraction reads one sequential bit stream (all channels in pixel order, first 64 KiB).
+  The chi-square test uses the Wilson-Hilferty approximation and needs at least 1024 pixels.
+  It is a heuristic signal, not proof of steganography. Pixel values, bit planes, DCT
+  coefficients, palette reordering and trailing pixel data are not modelled yet.
+- PSD support through Pillow is partial. Layer data is not analysed.
+- Audio, archive, encoding, deep ML modules and the LLM layer are not implemented yet.
+- Investigation snapshots from Milestone 1 are still readable, but they have no flags, image report or recommendations.

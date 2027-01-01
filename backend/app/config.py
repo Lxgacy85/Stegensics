@@ -22,8 +22,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Stegensics"
-    app_version: str = "0.2.0"
-    pipeline_version: str = "0.2.0"
+    app_version: str = "0.3.0"
+    pipeline_version: str = "0.3.0"
 
     data_dir: Path = PROJECT_ROOT / "data"
     max_upload_bytes: int = 50 * 1024 * 1024
@@ -37,6 +37,9 @@ class Settings(BaseSettings):
 
     max_embedded_hits: int = 32
     max_flag_matches: int = 64
+
+    max_image_pixels: int = 4_000_000
+    max_lsb_extract_bytes: int = 65536
 
     @property
     def resolved_data_dir(self) -> Path:

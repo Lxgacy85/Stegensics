@@ -98,6 +98,53 @@ class SignatureReport(BaseModel):
     embedded_signatures: list[SignatureHit] = Field(default_factory=list)
 
 
+class ImageInfo(BaseModel):
+    format: str
+    width: int
+    height: int
+    mode: str
+    frames: int = 1
+    animated: bool = False
+    pixel_count: int
+
+
+class ImageChunk(BaseModel):
+    name: str
+    offset: int
+    size: int
+
+
+class ImageTextEntry(BaseModel):
+    key: str
+    value: str
+    source: Literal["png_text", "info"]
+
+
+class ImageChannelStats(BaseModel):
+    channel: str
+    one_ratio: float
+    chi_square_statistic: float
+    p_value: float
+    suspicious: bool = False
+
+
+class LsbFlagCandidate(BaseModel):
+    value: str
+    prefix: str
+    offset: int
+
+
+class LsbAnalysis(BaseModel):
+    pixels_analyzed: int
+    truncated: bool = False
+    min_pixels_for_chi_square: int = 1024
+    channels: list[ImageChannelStats] = Field(default_factory=list)
+    suspicious: bool = False
+    extracted_bytes: int = 0
+    embedded_signatures: list[SignatureHit] = Field(default_factory=list)
+    flag_candidates: list[LsbFlagCandidate] = Field(default_factory=list)
+
+
 class Finding(BaseModel):
     id: str
     analyzer: str = "identification"
@@ -113,6 +160,15 @@ class IdentificationReport(BaseModel):
     entropy: EntropyReport
     strings: StringsReport
     signatures: SignatureReport
+    findings: list[Finding] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ImageReport(BaseModel):
+    image: ImageInfo
+    png_chunks: list[ImageChunk] = Field(default_factory=list)
+    text_entries: list[ImageTextEntry] = Field(default_factory=list)
+    lsb: LsbAnalysis | None = None
     findings: list[Finding] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
@@ -177,6 +233,7 @@ class InvestigationReport(BaseModel):
 
     analysis: IdentificationReport
     flags: FlagReport
+    image: ImageReport | None = None
     recommendations: list[Recommendation] = Field(default_factory=list)
 
 
@@ -185,6 +242,7 @@ class AnalysisResponse(BaseModel):
     investigation: InvestigationInfo
     analysis: IdentificationReport
     flags: FlagReport = Field(default_factory=FlagReport)
+    image: ImageReport | None = None
     recommendations: list[Recommendation] = Field(default_factory=list)
     steps: list[StepInfo] = Field(default_factory=list)
 

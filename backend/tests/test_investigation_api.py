@@ -21,8 +21,17 @@ def test_upload_reports_flags_steps_and_recommendations(client: TestClient) -> N
     assert flag_findings[0]["severity"] == "high"
     assert flag_findings[0]["analyzer"] == "flags"
 
-    assert [step["analyzer"] for step in body["steps"]] == ["identification", "flags"]
-    assert all(step["status"] == "completed" for step in body["steps"])
+    assert [step["analyzer"] for step in body["steps"]] == [
+        "identification",
+        "flags",
+        "image_analysis",
+    ]
+    statuses = {step["analyzer"]: step["status"] for step in body["steps"]}
+    assert statuses == {
+        "identification": "completed",
+        "flags": "completed",
+        "image_analysis": "skipped",
+    }
     assert all(step["duration_ms"] is not None for step in body["steps"])
 
     recommendations = body["recommendations"]
@@ -41,7 +50,7 @@ def test_flag_findings_are_stored_with_their_step(client: TestClient) -> None:
             .order_by(AnalysisStep.started_at.asc())
             .all()
         )
-        assert [step.analyzer for step in steps] == ["identification", "flags"]
+        assert [step.analyzer for step in steps] == ["identification", "flags", "image_analysis"]
         flag_step = next(step for step in steps if step.analyzer == "flags")
         findings = session.query(FindingRecord).all()
         flag_records = [record for record in findings if record.analyzer == "flags"]
@@ -76,7 +85,12 @@ def test_history_items_include_counts(client: TestClient) -> None:
 
     assert item["flag_count"] == 1
     assert item["recommendation_count"] == len(created["recommendations"])
-    expected_findings = len(created["analysis"]["findings"]) + len(created["flags"]["findings"])
+    image_findings = created["image"]["findings"] if created["image"] else []
+    expected_findings = (
+        len(created["analysis"]["findings"])
+        + len(created["flags"]["findings"])
+        + len(image_findings)
+    )
     assert item["findings_count"] == expected_findings
 
 
@@ -91,6 +105,7 @@ def test_get_investigation_returns_stored_snapshot(client: TestClient) -> None:
     assert body["investigation"] == created["investigation"]
     assert body["analysis"] == created["analysis"]
     assert body["flags"] == created["flags"]
+    assert body["image"] == created["image"]
     assert body["recommendations"] == created["recommendations"]
     assert body["steps"] == created["steps"]
 
@@ -103,6 +118,7 @@ def test_get_file_returns_flags_and_steps(client: TestClient) -> None:
     body = response.json()
 
     assert body["flags"] == created["flags"]
+    assert body["image"] == created["image"]
     assert body["recommendations"] == created["recommendations"]
     assert body["steps"] == created["steps"]
 

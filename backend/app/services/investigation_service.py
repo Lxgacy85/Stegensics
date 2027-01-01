@@ -16,6 +16,7 @@ from app.core.schemas import (
     FlagReport,
     Hashes,
     IdentificationReport,
+    ImageReport,
     InvestigationHistoryItem,
     InvestigationHistoryResponse,
     InvestigationInfo,
@@ -94,14 +95,14 @@ def _step_info(step: AnalysisStep) -> StepInfo:
 
 def _load_snapshot(
     investigation: Investigation,
-) -> tuple[IdentificationReport, FlagReport, list[Recommendation]]:
+) -> tuple[IdentificationReport, FlagReport, ImageReport | None, list[Recommendation]]:
     """Read the stored report. Older snapshots contain the identification report only."""
     snapshot: dict[str, Any] = investigation.result_json or {}
     if "analysis" in snapshot:
         report = InvestigationReport.model_validate(snapshot)
-        return report.analysis, report.flags, report.recommendations
+        return report.analysis, report.flags, report.image, report.recommendations
     legacy = IdentificationReport.model_validate(snapshot)
-    return legacy, FlagReport(), []
+    return legacy, FlagReport(), None, []
 
 
 def _build_response(
@@ -109,13 +110,14 @@ def _build_response(
     record: FileRecord,
     investigation: Investigation,
 ) -> AnalysisResponse:
-    analysis, flags, recommendations = _load_snapshot(investigation)
+    analysis, flags, image, recommendations = _load_snapshot(investigation)
     steps = repository.list_steps(session, investigation.id)
     return AnalysisResponse(
         file=_file_info(record),
         investigation=_investigation_info(investigation),
         analysis=analysis,
         flags=flags,
+        image=image,
         recommendations=recommendations,
         steps=[_step_info(step) for step in steps],
     )
@@ -129,8 +131,13 @@ def _snapshot_counts(snapshot: dict[str, Any] | None) -> tuple[int, int, int]:
         return len(findings), 0, 0
     analysis = data.get("analysis") or {}
     flags = data.get("flags") or {}
+    image = data.get("image") or {}
     recommendations = data.get("recommendations") or []
-    findings_count = len(analysis.get("findings") or []) + len(flags.get("findings") or [])
+    findings_count = (
+        len(analysis.get("findings") or [])
+        + len(flags.get("findings") or [])
+        + len(image.get("findings") or [])
+    )
     return findings_count, len(flags.get("matches") or []), len(recommendations)
 
 
@@ -150,6 +157,7 @@ def process_upload(
     snapshot = InvestigationReport(
         analysis=outcome.analysis,
         flags=outcome.flags,
+        image=outcome.image,
         recommendations=outcome.recommendations,
     )
 
@@ -228,6 +236,7 @@ def process_upload(
             investigation=_investigation_info(investigation),
             analysis=outcome.analysis,
             flags=outcome.flags,
+            image=outcome.image,
             recommendations=outcome.recommendations,
             steps=[_step_info(step) for step in step_records],
         )
